@@ -13,6 +13,18 @@ const DEV_STARTABLE_SCENES = [
   'ShopScene1',
   'ShopScene2',
   'ShopScene3',
+  'Map2Scene',
+  'MapView2Scene',
+  'DitchScene',
+  'CaseCloseScene',
+  'Day1EveningScene',
+  'HomeNightScene',
+  'HomeDeskScene',
+  'SleepStubScene',
+  'BoardHomeScene',
+  'NightBranchStubScene',
+  'NightMiniGameScene',
+  'Day1MorningScene',
 ] as const;
 
 export type DevStartableScene = (typeof DEV_STARTABLE_SCENES)[number];

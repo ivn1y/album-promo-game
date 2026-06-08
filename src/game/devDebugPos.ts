@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './config';
+import {
+  combinedDevToolbarHeight,
+  POS_TOOLBAR_H,
+  posToolbarTop,
+} from './devToolbarLayout';
 
 /** Dev: `?debugPos=1` — редактор хитбоксов на кадре (не для стрелок/?). */
 export function isDebugPosEnabled(): boolean {
@@ -109,12 +114,33 @@ export function enableDebugPositionPicker(
   let nextId = 1;
 
   let dragStart: { x: number; y: number } | null = null;
-  const preview = scene.add.graphics().setDepth(10002);
+  const preview = scene.add.graphics().setDepth(10012);
+
+  const posTop = posToolbarTop();
+  const posBarCy = posTop + POS_TOOLBAR_H / 2;
+  const POS_UI_DEPTH = 10010;
+
+  const posPanelBg = scene.add
+    .rectangle(GAME_WIDTH / 2, posBarCy, GAME_WIDTH, POS_TOOLBAR_H, 0x1a1208, 0.92)
+    .setDepth(POS_UI_DEPTH - 1)
+    .setStrokeStyle(1, 0x6a5a38, 0.5)
+    .setInteractive();
+  posPanelBg.on(
+    'pointerdown',
+    (
+      _p: Phaser.Input.Pointer,
+      _lx: number,
+      _ly: number,
+      event?: Phaser.Types.Input.EventData,
+    ) => {
+      event?.stopPropagation();
+    },
+  );
 
   const banner = scene.add
     .text(
       GAME_WIDTH / 2,
-      10,
+      posTop + 8,
       [
         `[debugPos] ${label} · ${texW}×${texH}`,
         'Shift+тяни = хитбокс  |  Z = отмена  |  C = код в консоль',
@@ -123,14 +149,12 @@ export function enableDebugPositionPicker(
         fontFamily: '"VT323", "Courier New", monospace',
         fontSize: '18px',
         color: '#e8d4a8',
-        backgroundColor: '#1a1208dd',
-        padding: { x: 10, y: 6 },
         align: 'center',
         lineSpacing: 4,
       },
     )
     .setOrigin(0.5, 0)
-    .setDepth(10000);
+    .setDepth(POS_UI_DEPTH);
 
   const drawPreview = (x1: number, y1: number, x2: number, y2: number): void => {
     preview.clear();
@@ -146,7 +170,7 @@ export function enableDebugPositionPicker(
 
   const drawPersistedBox = (hit: TextureHitboxUV): void => {
     const { x, y, w, h } = uvToScreenRect(bg, hit.u, hit.v, hit.du, hit.dv);
-    const g = scene.add.graphics().setDepth(10001);
+    const g = scene.add.graphics().setDepth(10011);
     g.lineStyle(2, 0x5ee85a, 0.9);
     g.fillStyle(0x5ee85a, 0.12);
     g.fillRect(x - w / 2, y - h / 2, w, h);
@@ -161,7 +185,7 @@ export function enableDebugPositionPicker(
         backgroundColor: '#000000aa',
         padding: { x: 3, y: 1 },
       })
-      .setDepth(10001);
+      .setDepth(10011);
     boxLabels.push(t);
   };
 
@@ -183,9 +207,12 @@ export function enableDebugPositionPicker(
     console.log(`[debugHit] удалена последняя · осталось ${boxes.length}`);
   };
 
+  const inDevChrome = (y: number): boolean => y < combinedDevToolbarHeight();
+
   const onPointerDown = (pointer: Phaser.Input.Pointer) => {
     const ev = pointer.event as MouseEvent | undefined;
     if (!ev?.shiftKey) return;
+    if (inDevChrome(pointer.worldY)) return;
     dragStart = { x: pointer.worldX, y: pointer.worldY };
     preview.clear();
   };
@@ -205,6 +232,7 @@ export function enableDebugPositionPicker(
 
     const ev = pointer.event as MouseEvent | undefined;
     if (!ev?.shiftKey) return;
+    if (inDevChrome(start.y) || inDevChrome(pointer.worldY)) return;
 
     const hit = uvDragToHitbox(bg, start.x, start.y, pointer.worldX, pointer.worldY);
     if (!hit) {
@@ -240,6 +268,7 @@ export function enableDebugPositionPicker(
     scene.input.off('pointerup', onPointerUp);
     scene.input.keyboard?.off('keydown-C', onKeyC);
     scene.input.keyboard?.off('keydown-Z', onKeyZ);
+    posPanelBg.destroy();
     banner.destroy();
     preview.destroy();
     for (const g of boxGfx) g.destroy();
