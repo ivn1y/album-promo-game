@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config';
 import { CornerNarrationBox } from '../ui/CornerNarrationBox';
-import { showVerticalSliceEndCard } from '../showVerticalSliceEndCard';
+import { transitionToScene } from '../sceneFlow';
 import { enableDebugPositionPicker } from '../devDebugPos';
 import { enableDebugHintPicker } from '../devDebugHints';
 import { addHintPulse, spawnSceneHint, type SceneHintSpec } from '../ui/sceneHints';
@@ -223,10 +223,7 @@ export class ShopScene3 extends Phaser.Scene {
     hit.once('pointerdown', () => {
       hint.destroy();
       hit.destroy();
-      this.cameras.main.fadeOut(900, 0, 0, 0);
-      this.cameras.main.once('camerafadeoutcomplete', () => {
-        showVerticalSliceEndCard(this);
-      });
+      transitionToScene(this, 'Map2Scene');
     });
   }
 }

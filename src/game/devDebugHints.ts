@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './config';
 import { screenToTextureUV } from './devDebugPos';
+import { combinedDevToolbarHeight, HINTS_TOOLBAR_H } from './devToolbarLayout';
 import type { HintGlyph, SceneHintSpec } from './ui/sceneHints';
 
 export type { HintGlyph, SceneHintSpec } from './ui/sceneHints';
@@ -21,7 +22,6 @@ const KIND_META: Record<HintKind, { glyph: HintGlyph; label: string }> = {
   arrowLeft: { glyph: '◀', label: '◀' },
 };
 
-const TOOLBAR_H = 118;
 const UI_DEPTH = 10020;
 
 function coverScale(bg: Phaser.GameObjects.Image): number {
@@ -73,7 +73,7 @@ export function enableDebugHintPicker(
   let placeMode = true;
 
   let statusText!: Phaser.GameObjects.Text;
-  let modeBtnLabel!: Phaser.GameObjects.Text;
+  let modeBtnText!: Phaser.GameObjects.Text;
   let sizeValText!: Phaser.GameObjects.Text;
   let offYValText!: Phaser.GameObjects.Text;
   const kindBtnBgs: Partial<Record<HintKind, Phaser.GameObjects.Rectangle>> = {};
@@ -83,7 +83,7 @@ export function enableDebugHintPicker(
     statusText.setText(
       `${m.glyph} · ${fontSize}px · Y${offsetY >= 0 ? '+' : ''}${offsetY} · в сцене: ${hints.length}`,
     );
-    modeBtnLabel.setText(placeMode ? 'Режим: ВКЛ (клик = ставить)' : 'Режим: ВЫКЛ');
+    modeBtnText?.setText(placeMode ? 'Режим: ВКЛ' : 'Режим: ВЫКЛ');
     sizeValText.setText(String(fontSize));
     offYValText.setText(String(offsetY));
     for (const k of Object.keys(KIND_META) as HintKind[]) {
@@ -120,14 +120,50 @@ export function enableDebugHintPicker(
     visuals.push(t, tag);
   };
 
+  let toastText: Phaser.GameObjects.Text | null = null;
+
+  const showToast = (message: string, color = '#b8f0c8'): void => {
+    toastText?.destroy();
+    toastText = scene.add
+      .text(GAME_WIDTH / 2, combinedDevToolbarHeight() + 12, message, {
+        fontFamily: 'system-ui, -apple-system, sans-serif',
+        fontSize: '14px',
+        color,
+        backgroundColor: '#0a1020ee',
+        padding: { x: 12, y: 8 },
+        align: 'center',
+        wordWrap: { width: GAME_WIDTH - 80 },
+      })
+      .setOrigin(0.5, 0)
+      .setDepth(UI_DEPTH + 5);
+    scene.time.delayedCall(3500, () => {
+      toastText?.destroy();
+      toastText = null;
+    });
+  };
+
   const logAll = (): void => {
     if (hints.length === 0) {
-      console.log('[debugHints] пока нет подсказок — включи режим ВКЛ и кликни по кадру');
+      const msg = 'Пока нет подсказок — включи «Режим: ВКЛ» и кликни по карте (не по панели)';
+      console.log(`[debugHints] ${msg}`);
+      showToast(msg, '#f0c8b8');
       return;
     }
+    const code = formatHintsCode(hints);
+    const json = JSON.stringify(hints, null, 2);
     console.log(`[debugHints] ${label} — ${hints.length} шт.`);
-    console.log(formatHintsCode(hints));
-    console.log('[debugHints] JSON:', JSON.stringify(hints, null, 2));
+    console.log(code);
+    console.log('[debugHints] JSON:', json);
+
+    const payload = `${code}\n\n${json}`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(payload).then(
+        () => showToast(`Скопировано в буфер (${hints.length} шт.) · консоль тоже`),
+        () => showToast('В консоли браузера (F12) · буфер недоступен', '#f0e0b8'),
+      );
+    } else {
+      showToast('Смотри консоль браузера (F12 → Console)', '#f0e0b8');
+    }
   };
 
   const removeLast = (): void => {
@@ -163,7 +199,7 @@ export function enableDebugHintPicker(
     text: string,
     onClick: () => void,
     fontSizePx = 15,
-  ): void => {
+  ): Phaser.GameObjects.Text => {
     const rect = scene.add
       .rectangle(x, y, w, h, 0x1a2838, 0.95)
       .setStrokeStyle(1, 0x5a7aaa, 0.8)
@@ -177,23 +213,42 @@ export function enableDebugHintPicker(
         color: '#e8f0ff',
       })
       .setOrigin(0.5)
-      .setDepth(UI_DEPTH + 1);
+      .setDepth(UI_DEPTH + 1)
+      .setInteractive({ useHandCursor: true });
 
-    const fire = (pointer: Phaser.Input.Pointer) => {
-      pointer.event?.stopPropagation();
+    const fire = (
+      _pointer: Phaser.Input.Pointer,
+      _lx: number,
+      _ly: number,
+      event?: Phaser.Types.Input.EventData,
+    ) => {
+      event?.stopPropagation();
       onClick();
     };
     rect.on('pointerdown', fire);
     txt.on('pointerdown', fire);
 
     uiNodes.push(rect, txt);
+    return txt;
   };
 
   // --- Панель управления (кликай мышью, Shift не нужен) ---
   const panelBg = scene.add
-    .rectangle(GAME_WIDTH / 2, TOOLBAR_H / 2, GAME_WIDTH, TOOLBAR_H, 0x060a12, 0.92)
+    .rectangle(GAME_WIDTH / 2, HINTS_TOOLBAR_H / 2, GAME_WIDTH, HINTS_TOOLBAR_H, 0x060a12, 0.92)
     .setDepth(UI_DEPTH - 1)
-    .setStrokeStyle(1, 0x3a5a8a, 0.5);
+    .setStrokeStyle(1, 0x3a5a8a, 0.5)
+    .setInteractive();
+  panelBg.on(
+    'pointerdown',
+    (
+      _p: Phaser.Input.Pointer,
+      _lx: number,
+      _ly: number,
+      event?: Phaser.Types.Input.EventData,
+    ) => {
+      event?.stopPropagation();
+    },
+  );
   uiNodes.push(panelBg);
 
   const titleText = scene.add
@@ -283,34 +338,23 @@ export function enableDebugHintPicker(
   });
 
   const row2 = 92;
-  makeBtn(140, row2, 200, 28, '', () => {
+  modeBtnText = makeBtn(118, row2, 168, 28, 'Режим: ВКЛ', () => {
     placeMode = !placeMode;
     refreshStatus();
-  });
-  modeBtnLabel = scene.add
-    .text(140, row2, '', {
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '13px',
-      color: '#b8f0c8',
-    })
-    .setOrigin(0.5)
-    .setDepth(UI_DEPTH + 2)
-    .setInteractive({ useHandCursor: true })
-    .on('pointerdown', (p: Phaser.Input.Pointer) => {
-      p.event?.stopPropagation();
-      placeMode = !placeMode;
-      refreshStatus();
-    });
-  uiNodes.push(modeBtnLabel);
+  }, 12);
 
-  makeBtn(360, row2, 120, 28, 'В консоль', () => logAll(), 13);
-  makeBtn(490, row2, 90, 28, 'Отмена', () => removeLast(), 13);
+  makeBtn(318, row2, 130, 28, 'В консоль', () => logAll(), 13);
+  makeBtn(468, row2, 90, 28, 'Отмена', () => removeLast(), 13);
 
   refreshStatus();
 
-  const onPointerDown = (pointer: Phaser.Input.Pointer) => {
+  const onPointerDown = (
+    pointer: Phaser.Input.Pointer,
+    currentlyOver: Phaser.GameObjects.GameObject[],
+  ) => {
     if (!placeMode) return;
-    if (pointer.worldY < TOOLBAR_H + 4) return;
+    if (pointer.worldY < combinedDevToolbarHeight() + 4) return;
+    if (currentlyOver.length > 0) return;
     placeAt(pointer.worldX, pointer.worldY);
   };
 
@@ -334,6 +378,7 @@ export function enableDebugHintPicker(
   scene.events.once('shutdown', () => {
     scene.input.off('pointerdown', onPointerDown);
     scene.input.keyboard?.off('keydown', onKeyDown);
+    toastText?.destroy();
     for (const n of uiNodes) n.destroy();
     for (const v of visuals) v.destroy();
   });
